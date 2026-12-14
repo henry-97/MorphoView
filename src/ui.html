@@ -1799,6 +1799,25 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
+// Persistent SSE lifecycle connection: immune to background-tab timer throttling,
+// immediately closes when tab/window closes so server releases port cleanly after 10s.
+let lifecycleEs = null;
+function connectLifecycle() {
+  try {
+    lifecycleEs = new EventSource('/api/events');
+  } catch (_) {}
+}
+function disconnectLifecycle() {
+  if (lifecycleEs) {
+    try { lifecycleEs.close(); } catch (_) {}
+    lifecycleEs = null;
+  }
+  try { navigator.sendBeacon('/api/bye'); } catch (_) {}
+}
+window.addEventListener('pagehide', disconnectLifecycle);
+window.addEventListener('beforeunload', disconnectLifecycle);
+
+connectLifecycle();
 syncOpacity(85);
 applyI18n();
 fetchDatasets(true);

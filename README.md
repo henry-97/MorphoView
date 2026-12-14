@@ -25,7 +25,7 @@ Zero MongoDB, zero Python runtime, zero pre-extraction to disk, zero telemetry, 
 ### Quick Start
 
 **Option 1: Prebuilt Windows Binary (Recommended)**
-Download `MorphoView-v1.0.0-windows-x86_64.exe` from [GitHub Releases](https://github.com/henry-97/MorphoView/releases) and double-click to launch (`http://127.0.0.1:10866`), or drag one or more `.parquet` files / folders directly onto the `.exe`.
+Download `MorphoView-v1.0.1-windows-x86_64.exe` from [GitHub Releases](https://github.com/henry-97/MorphoView/releases) and double-click to launch (`http://127.0.0.1:10866`, auto-switches port if busy, and automatically exits & releases the port 10s after the last browser tab closes).
 
 **Option 2: Build from Source (Rust 1.80+)**
 ```bash
@@ -63,7 +63,7 @@ Licensed under the **GNU General Public License v3.0 (GPL-3.0)** — see [LICENS
 
 ### 快速开始
 
-- **直接下载使用（推荐）**：前往 [GitHub Releases](https://github.com/henry-97/MorphoView/releases) 下载单文件 `MorphoView-v1.0.0-windows-x86_64.exe`，双击即开（`http://127.0.0.1:10866`），无需安装任何运行库。
+- **直接下载使用（推荐）**：前往 [GitHub Releases](https://github.com/henry-97/MorphoView/releases) 下载单文件 `MorphoView-v1.0.1-windows-x86_64.exe`，双击即开（默认 `10866`，端口被占自动顺延；关闭全部浏览器窗口 10 秒后自动退出并释放端口，也可直接关命令行窗或按 `Ctrl+C` 立即停止）。
 - **源码编译（Rust 1.80+）**：`cargo build --release`
 
 ### 更多中文文档

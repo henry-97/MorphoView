@@ -1,17 +1,23 @@
 mod parquet_engine;
 
+use std::convert::Infallible;
 use std::fs;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, RwLock};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, RwLock};
+use std::task::{Context as TaskContext, Poll};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use axum::extract::{DefaultBodyLimit, Path as AxumPath, Query, State};
 use axum::http::{header, StatusCode};
+use axum::response::sse::{Event as SseEvent, Sse};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
+use tokio::sync::watch;
 
 use parquet_engine::{DatasetCatalog, DatasetInfo, RowMeta};
 
@@ -32,9 +38,25 @@ struct AppState {
     root_path: RwLock<Option<String>>,
     catalog: RwLock<Option<Arc<DatasetCatalog>>>,
     history: RwLock<Vec<HistoryEntry>>,
+    active_clients: AtomicUsize,
+    has_connected: AtomicBool,
+    zero_since: Mutex<Option<Instant>>,
+    shutdown_rx: watch::Receiver<bool>,
 }
 
 impl AppState {
+    fn on_client_connect(&self) {
+        self.active_clients.fetch_add(1, Ordering::SeqCst);
+        self.has_connected.store(true, Ordering::SeqCst);
+        *self.zero_since.lock().unwrap() = None;
+    }
+
+    fn on_client_disconnect(&self) {
+        let prev = self.active_clients.fetch_sub(1, Ordering::SeqCst);
+        if prev <= 1 {
+            *self.zero_since.lock().unwrap() = Some(Instant::now());
+        }
+    }
     fn load_history(path: &Path) -> Vec<HistoryEntry> {
         fs::read_to_string(path)
             .ok()
@@ -153,6 +175,60 @@ fn clean_path_str(s: &str) -> String {
 
 async fn index_handler() -> Html<&'static str> {
     Html(UI_HTML)
+}
+
+struct ClientEventStream {
+    state: Arc<AppState>,
+    interval: tokio::time::Interval,
+    shutdown_rx: watch::Receiver<bool>,
+    sent_hello: bool,
+}
+
+impl Drop for ClientEventStream {
+    fn drop(&mut self) {
+        self.state.on_client_disconnect();
+    }
+}
+
+impl futures_core::Stream for ClientEventStream {
+    type Item = Result<SseEvent, Infallible>;
+
+    fn poll_next(mut self: Pin<&mut Self>, cx: &mut TaskContext<'_>) -> Poll<Option<Self::Item>> {
+        if *self.shutdown_rx.borrow() {
+            return Poll::Ready(None);
+        }
+        if !self.sent_hello {
+            self.sent_hello = true;
+            return Poll::Ready(Some(Ok(SseEvent::default().data("connected"))));
+        }
+        match self.interval.poll_tick(cx) {
+            Poll::Ready(_) => {
+                if *self.shutdown_rx.borrow() {
+                    Poll::Ready(None)
+                } else {
+                    Poll::Ready(Some(Ok(SseEvent::default().comment("ka"))))
+                }
+            }
+            Poll::Pending => Poll::Pending,
+        }
+    }
+}
+
+async fn events_handler(State(st): State<Arc<AppState>>) -> Sse<ClientEventStream> {
+    st.on_client_connect();
+    let mut interval = tokio::time::interval(Duration::from_secs(2));
+    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let stream = ClientEventStream {
+        shutdown_rx: st.shutdown_rx.clone(),
+        state: st,
+        interval,
+        sent_hello: false,
+    };
+    Sse::new(stream)
+}
+
+async fn bye_handler() -> StatusCode {
+    StatusCode::NO_CONTENT
 }
 
 async fn list_datasets(State(st): State<Arc<AppState>>) -> Json<DatasetsResp> {
@@ -494,10 +570,48 @@ async fn get_mask_meta(
     }
 }
 
+async fn wait_for_os_signal() {
+    #[cfg(windows)]
+    {
+        let mut c_break = tokio::signal::windows::ctrl_break().ok();
+        let mut c_close = tokio::signal::windows::ctrl_close().ok();
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => {
+                println!("\n  [Signal] Ctrl+C received. Releasing port and exiting...");
+            }
+            _ = async {
+                if let Some(ref mut s) = c_break {
+                    s.recv().await;
+                } else {
+                    std::future::pending::<()>().await;
+                }
+            } => {
+                println!("\n  [Signal] Ctrl+Break received. Releasing port and exiting...");
+            }
+            _ = async {
+                if let Some(ref mut s) = c_close {
+                    s.recv().await;
+                } else {
+                    std::future::pending::<()>().await;
+                }
+            } => {
+                println!("\n  [Signal] Console window closed. Releasing port and exiting...");
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = tokio::signal::ctrl_c().await;
+        println!("\n  [Signal] Ctrl+C received. Releasing port and exiting...");
+    }
+}
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    let mut port: u16 = 10866;
+    let mut preferred_port: u16 = 10866;
     let mut no_open = false;
+    let mut keep_alive = false;
+    let mut idle_exit_secs: u64 = 10;
     let mut targets: Vec<PathBuf> = Vec::new();
 
     let mut args = std::env::args().skip(1);
@@ -505,10 +619,16 @@ async fn main() -> anyhow::Result<()> {
         match a.as_str() {
             "--port" | "-p" => {
                 if let Some(v) = args.next() {
-                    port = v.parse().unwrap_or(10866);
+                    preferred_port = v.parse().unwrap_or(10866);
                 }
             }
             "--no-open" => no_open = true,
+            "--keep-alive" => keep_alive = true,
+            "--idle-exit-secs" => {
+                if let Some(v) = args.next() {
+                    idle_exit_secs = v.parse().unwrap_or(10).max(1);
+                }
+            }
             other => {
                 let clean = clean_path_str(other);
                 if !clean.is_empty() {
@@ -517,6 +637,8 @@ async fn main() -> anyhow::Result<()> {
             }
         }
     }
+
+    let (shutdown_tx, shutdown_rx) = watch::channel(false);
 
     let history_file = std::env::current_exe()
         .ok()
@@ -529,10 +651,14 @@ async fn main() -> anyhow::Result<()> {
         root_path: RwLock::new(None),
         catalog: RwLock::new(None),
         history: RwLock::new(history),
+        active_clients: AtomicUsize::new(0),
+        has_connected: AtomicBool::new(false),
+        zero_since: Mutex::new(None),
+        shutdown_rx: shutdown_rx.clone(),
     });
 
     println!("==============================================================");
-    println!("  MorphoView v1.0.0 (Pure Rust | GPL-3.0 | Offline)");
+    println!("  MorphoView v1.0.1 (Pure Rust | GPL-3.0 | Offline)");
     println!("==============================================================");
 
     if !targets.is_empty() {
@@ -559,8 +685,36 @@ async fn main() -> anyhow::Result<()> {
         println!("  Ready! Drop one or more .parquet files onto the window/exe or pick from History.");
     }
 
+    // Bind preferred port, or automatically fall back to the next free port (up to +50)
+    let mut listener_opt = None;
+    let mut bound_port = preferred_port;
+    for offset in 0..=50u16 {
+        let candidate = preferred_port.saturating_add(offset);
+        let addr = SocketAddr::from(([127, 0, 0, 1], candidate));
+        match tokio::net::TcpListener::bind(addr).await {
+            Ok(l) => {
+                if offset > 0 {
+                    println!("  [Port] {} is busy, automatically switched to {}", preferred_port, candidate);
+                }
+                bound_port = candidate;
+                listener_opt = Some(l);
+                break;
+            }
+            Err(_) => continue,
+        }
+    }
+    let listener = listener_opt.ok_or_else(|| {
+        anyhow::anyhow!(
+            "Could not bind any port in range {}..={}",
+            preferred_port,
+            preferred_port.saturating_add(50)
+        )
+    })?;
+
     let app = Router::new()
         .route("/", get(index_handler))
+        .route("/api/events", get(events_handler))
+        .route("/api/bye", post(bye_handler))
         .route("/api/datasets", get(list_datasets))
         .route("/api/open", post(open_path))
         .route("/api/history", delete(delete_history_item))
@@ -571,17 +725,77 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/mask/:ds/:row", get(get_mask))
         .route("/api/mask_meta/:ds/:row", get(get_mask_meta))
         .layer(DefaultBodyLimit::max(2 * 1024 * 1024 * 1024))
-        .with_state(state);
+        .with_state(state.clone());
 
-    let addr = SocketAddr::from(([127, 0, 0, 1], port));
-    let listener = tokio::net::TcpListener::bind(addr).await?;
-    let url = format!("http://127.0.0.1:{}", port);
-    println!("  Serving at {}  (Press Ctrl+C to stop)", url);
+    let url = format!("http://127.0.0.1:{}", bound_port);
+    if keep_alive {
+        println!("  Serving at {}  (Keep-alive mode; press Ctrl+C or close window to stop)", url);
+    } else {
+        println!("  Serving at {}  (Auto-exits {}s after last browser tab closes, or Ctrl+C / close window)", url, idle_exit_secs);
+    }
 
     if !no_open {
         let _ = std::process::Command::new("cmd").args(["/C", "start", "", &url]).spawn();
     }
 
-    axum::serve(listener, app).await?;
+    // Watchdog: auto-exit when all browser tabs stay closed for `idle_exit_secs` (default 10s)
+    if !keep_alive {
+        let wd_state = state.clone();
+        let wd_tx = shutdown_tx.clone();
+        tokio::spawn(async move {
+            let mut ticker = tokio::time::interval(Duration::from_millis(250));
+            let grace = Duration::from_secs(idle_exit_secs);
+            loop {
+                ticker.tick().await;
+                if *wd_tx.borrow() {
+                    break;
+                }
+                if wd_state.has_connected.load(Ordering::SeqCst)
+                    && wd_state.active_clients.load(Ordering::SeqCst) == 0
+                {
+                    let expired = wd_state
+                        .zero_since
+                        .lock()
+                        .unwrap()
+                        .map(|t| t.elapsed() >= grace)
+                        .unwrap_or(false);
+                    if expired {
+                        println!(
+                            "  All browser tabs closed for {}s. Shutting down and releasing port {}...",
+                            idle_exit_secs, bound_port
+                        );
+                        let _ = wd_tx.send(true);
+                        break;
+                    }
+                }
+            }
+        });
+    }
+
+    // OS signal listener (Ctrl+C, Ctrl+Break, Windows console close)
+    let sig_tx = shutdown_tx.clone();
+    tokio::spawn(async move {
+        wait_for_os_signal().await;
+        let _ = sig_tx.send(true);
+    });
+
+    let mut srv_rx = shutdown_rx.clone();
+    let serve_fut = axum::serve(listener, app).with_graceful_shutdown(async move {
+        let _ = srv_rx.wait_for(|&v| v).await;
+    });
+
+    let mut force_rx = shutdown_rx.clone();
+    tokio::select! {
+        res = serve_fut => {
+            res?;
+        }
+        _ = async {
+            let _ = force_rx.wait_for(|&v| v).await;
+            // Allow graceful close of open SSE connections, then guarantee fast port release
+            tokio::time::sleep(Duration::from_millis(800)).await;
+        } => {}
+    }
+
+    println!("  Stopped cleanly. Port {} released.", bound_port);
     Ok(())
 }
