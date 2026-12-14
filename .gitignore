@@ -1,0 +1,5 @@
+/target/
+*.exe
+morphoview_history.json
+.DS_Store
+Thumbs.db

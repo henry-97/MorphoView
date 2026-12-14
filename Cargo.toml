@@ -1,0 +1,25 @@
+[package]
+name = "morphoview"
+version = "1.0.0"
+edition = "2021"
+description = "Ultra-fast, zero-bloat, offline Rust Parquet pathology image & nuclear mask viewer"
+
+[dependencies]
+axum = "0.7"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+parquet = { version = "54", default-features = false, features = ["arrow", "snap", "zstd", "flate2"] }
+arrow-array = "54"
+arrow-schema = "54"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "tiff"] }
+rayon = "1.10"
+lru = "0.12"
+walkdir = "2"
+anyhow = "1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true

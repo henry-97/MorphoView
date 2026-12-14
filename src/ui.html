@@ -1,0 +1,1807 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>MorphoView</title>
+<style>
+  :root {
+    --font-sans: "Segoe UI Variable", "Segoe UI", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+    --font-mono: "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+
+    /* Strict typography scale */
+    --fs-brand: 16px;
+    --fs-h1: 28px;
+    --fs-body: 14px;
+    --fs-ui: 13px;
+    --fs-meta: 13px;
+
+    /* Darkroom Microscopy Ink palette (default) */
+    --bg: #0b0d11;
+    --bg-dot: rgba(255, 255, 255, 0.045);
+    --surface: #12161d;
+    --surface-glass: rgba(18, 22, 29, 0.84);
+    --surface-elev: #181e27;
+    --surface-hover: #1f2733;
+    --border: rgba(255, 255, 255, 0.085);
+    --border-strong: rgba(255, 255, 255, 0.16);
+    --text: #f0f3f7;
+    --text-sec: #b5bfce;
+    --muted: #8b95a5;
+    --accent: #22b8cf;
+    --accent-hover: #3bc9db;
+    --accent-soft: rgba(34, 184, 207, 0.14);
+    --accent-ring: rgba(34, 184, 207, 0.35);
+    --accent-fg: #04151a;
+    --emerald: #12d88e;
+    --danger: #f87171;
+    --danger-soft: rgba(248, 113, 113, 0.12);
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.45);
+    --shadow-md: 0 8px 28px rgba(0, 0, 0, 0.48);
+    --shadow-lg: 0 20px 60px rgba(0, 0, 0, 0.65);
+    --canvas-bg: #07090d;
+    --radius-sm: 7px;
+    --radius-md: 10px;
+    --radius-lg: 16px;
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  [data-theme="light"] {
+    --bg: #f5f7fa;
+    --bg-dot: rgba(15, 23, 42, 0.06);
+    --surface: #ffffff;
+    --surface-glass: rgba(255, 255, 255, 0.86);
+    --surface-elev: #eef2f6;
+    --surface-hover: #e4eaf1;
+    --border: rgba(15, 23, 42, 0.09);
+    --border-strong: rgba(15, 23, 42, 0.18);
+    --text: #0f172a;
+    --text-sec: #334155;
+    --muted: #5b6778;
+    --accent: #0b8ba0;
+    --accent-hover: #087385;
+    --accent-soft: rgba(11, 139, 160, 0.11);
+    --accent-ring: rgba(11, 139, 160, 0.28);
+    --accent-fg: #ffffff;
+    --emerald: #059669;
+    --danger: #dc2626;
+    --danger-soft: rgba(220, 38, 38, 0.10);
+    --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+    --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.09);
+    --shadow-lg: 0 20px 56px rgba(15, 23, 42, 0.18);
+    --canvas-bg: #e9eef4;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    height: 100%;
+    font-family: var(--font-sans);
+    font-size: var(--fs-body);
+    background: var(--bg);
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+    font-variant-numeric: tabular-nums;
+  }
+
+  body {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  svg.ico {
+    width: 15px;
+    height: 15px;
+    flex-shrink: 0;
+    stroke: currentColor;
+    fill: none;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  /* Top Navigation Bar (Single compact line on desktop) */
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    min-height: 52px;
+    padding: 8px 16px;
+    background: var(--surface-glass);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    cursor: pointer;
+    padding: 4px 6px 4px 2px;
+    border-radius: var(--radius-sm);
+    user-select: none;
+    transition: opacity 160ms var(--ease);
+  }
+  .brand:hover { opacity: 0.85; }
+  .brand-mark {
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    background: linear-gradient(135deg, var(--accent) 0%, #12d88e 100%);
+    display: grid;
+    place-items: center;
+    color: #04151a;
+    box-shadow: 0 2px 10px rgba(34, 184, 207, 0.28);
+  }
+  .brand-name {
+    font-size: var(--fs-brand);
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    color: var(--text);
+  }
+
+  .nav-sep {
+    width: 1px;
+    height: 20px;
+    background: var(--border);
+    flex-shrink: 0;
+  }
+
+  /* Controls */
+  select, input[type="text"], input[type="number"], button {
+    font-family: var(--font-sans);
+    font-size: var(--fs-ui);
+    color: var(--text);
+    background: var(--surface-elev);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    height: 32px;
+    padding: 0 10px;
+    outline: none;
+    font-variant-numeric: tabular-nums;
+    transition: background-color 150ms var(--ease), border-color 150ms var(--ease), color 150ms var(--ease), box-shadow 150ms var(--ease);
+  }
+
+  select:hover, input[type="text"]:hover, input[type="number"]:hover, button:hover {
+    border-color: var(--border-strong);
+  }
+
+  select:focus, input[type="text"]:focus, input[type="number"]:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+
+  select {
+    -webkit-appearance: none !important;
+    -moz-appearance: none !important;
+    appearance: none !important;
+    padding: 0 30px 0 10px;
+    line-height: 30px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238b95a5' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 9px center;
+    background-size: 12px 12px;
+  }
+  select::picker-icon {
+    display: none !important;
+  }
+  [data-theme="light"] select {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  }
+  select option {
+    background-color: var(--surface);
+    color: var(--text);
+  }
+
+  button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    cursor: pointer;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  button:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+  }
+
+  button.primary {
+    background: var(--accent);
+    border-color: transparent;
+    color: var(--accent-fg);
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  }
+  button.primary:hover {
+    background: var(--accent-hover);
+    border-color: transparent;
+  }
+
+  button.ghost {
+    background: transparent;
+    border-color: transparent;
+    color: var(--text-sec);
+  }
+  button.ghost:hover {
+    background: var(--surface-elev);
+    color: var(--text);
+  }
+
+  button.icon-btn {
+    width: 32px;
+    padding: 0;
+  }
+
+  /* Connected Segmented Control */
+  .seg {
+    display: inline-flex;
+    align-items: center;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 2px;
+    gap: 2px;
+    height: 32px;
+  }
+  .seg button {
+    height: 26px;
+    padding: 0 11px;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    border-radius: 6px;
+    font-weight: 500;
+  }
+  .seg button:hover {
+    color: var(--text);
+    background: rgba(255, 255, 255, 0.04);
+  }
+  [data-theme="light"] .seg button:hover {
+    background: rgba(15, 23, 42, 0.04);
+  }
+  .seg button.active {
+    background: var(--surface-elev);
+    color: var(--text);
+    font-weight: 600;
+    box-shadow: var(--shadow-sm);
+  }
+  [data-theme="light"] .seg button.active {
+    background: var(--surface);
+    color: var(--accent);
+  }
+
+  /* Sliders */
+  .slider-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: var(--fs-ui);
+    color: var(--muted);
+    padding: 0 4px;
+  }
+  .slider-val {
+    min-width: 26px;
+    text-align: right;
+    color: var(--text-sec);
+    font-weight: 600;
+  }
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 4px;
+    border-radius: 99px;
+    background: var(--border-strong);
+    outline: none;
+    cursor: pointer;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--accent);
+    border: 2px solid var(--surface);
+    box-shadow: 0 0 0 1px var(--accent-ring);
+    transition: transform 140ms var(--ease);
+  }
+  input[type="range"]::-webkit-slider-thumb:hover {
+    transform: scale(1.14);
+  }
+
+  /* Search input with embedded icon */
+  .search-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+  }
+  .search-wrap svg.ico {
+    position: absolute;
+    left: 9px;
+    color: var(--muted);
+    pointer-events: none;
+  }
+  .search-wrap input {
+    padding-left: 28px;
+    width: 136px;
+  }
+
+  .spacer { flex: 1; }
+
+  /* Secondary Path / Command Ribbon */
+  .path-bar {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 8px 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+  .path-input-wrap {
+    flex: 1 1 200px;
+    min-width: 160px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .path-input-wrap input {
+    flex: 1;
+    font-family: var(--font-mono);
+    font-size: var(--fs-ui);
+    background: var(--bg);
+  }
+  .stats-text {
+    font-size: var(--fs-ui);
+    color: var(--muted);
+    white-space: nowrap;
+    padding-left: 6px;
+  }
+  .stats-text strong {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  /* Main Stage */
+  main {
+    flex: 1;
+    padding: 20px;
+    position: relative;
+  }
+
+  /* Welcome Workspace (Zero marketing banner, immediate utility) */
+  .welcome {
+    max-width: 840px;
+    margin: 24px auto 40px;
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+  }
+
+  .dropzone {
+    position: relative;
+    border: 1.5px dashed var(--border-strong);
+    border-radius: var(--radius-lg);
+    background-color: var(--surface);
+    background-image: radial-gradient(var(--bg-dot) 1.2px, transparent 1.2px);
+    background-size: 20px 20px;
+    padding: 46px 36px 40px;
+    text-align: center;
+    transition: border-color 180ms var(--ease), background-color 180ms var(--ease), box-shadow 180ms var(--ease);
+  }
+  .dropzone.dragover {
+    border-color: var(--accent);
+    background-color: var(--accent-soft);
+    box-shadow: 0 0 0 4px var(--accent-ring);
+  }
+
+  .drop-emblem {
+    width: 52px;
+    height: 52px;
+    margin: 0 auto 18px;
+    border-radius: 14px;
+    background: var(--surface-elev);
+    border: 1px solid var(--border-strong);
+    display: grid;
+    place-items: center;
+    color: var(--accent);
+    box-shadow: var(--shadow-sm);
+  }
+  .drop-emblem svg {
+    width: 26px;
+    height: 26px;
+  }
+
+  .dropzone h1 {
+    font-size: var(--fs-h1);
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1.24;
+    color: var(--text);
+    margin-bottom: 12px;
+    text-wrap: balance;
+  }
+
+  .dropzone p {
+    font-size: var(--fs-body);
+    color: var(--muted);
+    line-height: 1.65;
+    max-width: 58ch;
+    margin: 0 auto 24px;
+    text-wrap: pretty;
+  }
+
+  .drop-actions {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .drop-actions button {
+    height: 38px;
+    padding: 0 18px;
+    font-size: var(--fs-body);
+    border-radius: 9px;
+  }
+
+  .drop-footnote {
+    margin-top: 18px;
+    font-size: var(--fs-ui);
+    color: var(--muted);
+    text-wrap: pretty;
+  }
+  .drop-footnote code {
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    color: var(--text-sec);
+    background: var(--surface-elev);
+    padding: 2px 6px;
+    border-radius: 5px;
+    border: 1px solid var(--border);
+  }
+
+  /* Recent History Section (Hairline list, zero nested card cages) */
+  .history-section {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .history-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    padding: 0 2px;
+  }
+  .history-header h2 {
+    font-size: var(--fs-body);
+    font-weight: 600;
+    color: var(--text);
+  }
+  .history-count {
+    font-size: var(--fs-ui);
+    color: var(--muted);
+  }
+
+  .hist-list {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+  }
+  .hist-empty {
+    padding: 22px 18px;
+    font-size: var(--fs-body);
+    color: var(--muted);
+    text-wrap: pretty;
+  }
+  .hist-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    cursor: pointer;
+    transition: background-color 140ms var(--ease);
+  }
+  .hist-item:last-child { border-bottom: none; }
+  .hist-item:hover { background: var(--surface-elev); }
+
+  .hist-ico {
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    background: var(--surface-elev);
+    border: 1px solid var(--border);
+    display: grid;
+    place-items: center;
+    color: var(--accent);
+    flex-shrink: 0;
+  }
+  .hist-item:hover .hist-ico {
+    background: var(--accent-soft);
+    border-color: var(--accent-ring);
+  }
+
+  .hist-main { min-width: 0; flex: 1; }
+  .hist-title {
+    font-size: var(--fs-body);
+    font-weight: 600;
+    color: var(--text);
+    margin-bottom: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .hist-path {
+    font-family: var(--font-mono);
+    font-size: var(--fs-ui);
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .hist-meta {
+    font-size: var(--fs-ui);
+    color: var(--emerald);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .hist-del {
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    border-radius: 6px;
+    opacity: 0.55;
+    transition: opacity 140ms var(--ease), background-color 140ms var(--ease), color 140ms var(--ease);
+  }
+  .hist-item:hover .hist-del { opacity: 1; }
+  .hist-del:hover {
+    color: var(--danger);
+    background: var(--danger-soft);
+  }
+
+  /* Full-screen Drag Overlay */
+  .drag-overlay {
+    position: fixed;
+    inset: 14px;
+    z-index: 220;
+    border-radius: var(--radius-lg);
+    background: rgba(11, 13, 17, 0.88);
+    backdrop-filter: blur(8px);
+    border: 2px dashed var(--accent);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 10px;
+    pointer-events: none;
+    box-shadow: var(--shadow-lg);
+  }
+  [data-theme="light"] .drag-overlay {
+    background: rgba(255, 255, 255, 0.90);
+  }
+  .drag-overlay.show { display: flex; }
+  .drag-overlay-title {
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--accent);
+    letter-spacing: -0.02em;
+  }
+  .drag-overlay-sub {
+    font-size: var(--fs-body);
+    color: var(--muted);
+  }
+
+  /* Image Gallery Grid */
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(var(--cols, 6), minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+    cursor: pointer;
+    box-shadow: var(--shadow-sm);
+    transition: transform 180ms var(--ease), border-color 180ms var(--ease), box-shadow 180ms var(--ease);
+  }
+  .card:hover {
+    transform: translateY(-2px);
+    border-color: var(--accent);
+    box-shadow: var(--shadow-md);
+  }
+
+  .thumb-wrap {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    background: var(--canvas-bg);
+    overflow: hidden;
+  }
+  .thumb-wrap img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  .thumb-wrap img.mask-layer {
+    pointer-events: none;
+    opacity: var(--mask-opacity, 0.85);
+    transition: opacity 120ms linear;
+  }
+
+  .card-meta {
+    padding: 8px 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    font-size: var(--fs-meta);
+    color: var(--muted);
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .card-meta .row-id {
+    font-weight: 600;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .card-meta .nuc-tag {
+    color: var(--emerald);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  /* Sticky Bottom Pager */
+  .pager {
+    display: none;
+    justify-content: center;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 20px;
+    background: var(--surface-glass);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-top: 1px solid var(--border);
+    position: sticky;
+    bottom: 0;
+    z-index: 40;
+    font-size: var(--fs-ui);
+  }
+  .pager.show { display: flex; }
+  .pager-info {
+    min-width: 96px;
+    text-align: center;
+    color: var(--text-sec);
+    font-weight: 500;
+  }
+
+  /* Pro Lightbox Inspector Modal */
+  .modal {
+    position: fixed;
+    inset: 0;
+    z-index: 120;
+    background: rgba(7, 9, 13, 0.94);
+    backdrop-filter: blur(10px);
+    display: none;
+    flex-direction: column;
+  }
+  .modal.open { display: flex; }
+
+  .modal-top {
+    padding: 10px 18px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .modal-title {
+    font-size: var(--fs-body);
+    font-weight: 600;
+    color: var(--text);
+    max-width: 320px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .modal-body {
+    flex: 1;
+    display: flex;
+    overflow: hidden;
+    position: relative;
+  }
+
+  .viewport {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: grab;
+    user-select: none;
+    background-color: var(--canvas-bg);
+    background-image: radial-gradient(var(--bg-dot) 1px, transparent 1px);
+    background-size: 24px 24px;
+  }
+  .viewport:active { cursor: grabbing; }
+
+  .stage-box {
+    position: relative;
+    transform-origin: center center;
+    display: flex;
+    gap: 16px;
+    will-change: transform;
+  }
+  .stage-box.pixelated img {
+    image-rendering: pixelated;
+  }
+
+  .stage-frame {
+    position: relative;
+    display: inline-block;
+    border: 1px solid var(--border-strong);
+    border-radius: 4px;
+    overflow: hidden;
+    background: #000;
+    box-shadow: var(--shadow-lg);
+  }
+  .stage-frame img {
+    display: block;
+    max-width: 70vw;
+    max-height: 78vh;
+  }
+  .stage-frame img.mask-layer {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    opacity: var(--mask-opacity, 0.85);
+  }
+
+  .side-info {
+    width: 300px;
+    background: var(--surface);
+    border-left: 1px solid var(--border);
+    padding: 18px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .side-info h3 {
+    font-size: var(--fs-body);
+    font-weight: 600;
+    color: var(--text);
+    margin-bottom: 6px;
+  }
+  .kv-list {
+    display: flex;
+    flex-direction: column;
+  }
+  .kv {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+    gap: 12px;
+    font-size: var(--fs-ui);
+  }
+  .kv:last-child { border-bottom: none; }
+  .kv span:first-child { color: var(--muted); white-space: nowrap; }
+  .kv span:last-child {
+    color: var(--text);
+    font-weight: 600;
+    text-align: right;
+    word-break: break-all;
+  }
+
+  .kbd-box {
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: var(--fs-ui);
+    color: var(--muted);
+  }
+  .kbd-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+  kbd {
+    font-family: var(--font-mono);
+    background: var(--surface-elev);
+    border: 1px solid var(--border-strong);
+    border-radius: 5px;
+    padding: 2px 6px;
+    font-size: 12px;
+    color: var(--text);
+  }
+
+  /* Toast Notification */
+  .toast {
+    position: fixed;
+    right: 20px;
+    bottom: 64px;
+    z-index: 250;
+    max-width: 420px;
+    padding: 11px 16px;
+    border-radius: var(--radius-md);
+    background: var(--surface-elev);
+    color: var(--text);
+    border: 1px solid var(--border-strong);
+    box-shadow: var(--shadow-md);
+    font-size: var(--fs-ui);
+    opacity: 0;
+    transform: translateY(10px);
+    pointer-events: none;
+    transition: opacity 180ms var(--ease), transform 180ms var(--ease);
+  }
+  .toast.show {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  .toast.error {
+    border-color: var(--danger);
+    color: var(--danger);
+  }
+
+  @media (max-width: 900px) {
+    header, .path-bar { padding: 8px 12px; }
+    main { padding: 14px 12px; }
+    .dropzone { padding: 32px 18px; }
+    .dropzone h1 { font-size: 22px; }
+    .modal-body { flex-direction: column; }
+    .side-info { width: 100%; max-height: 36vh; border-left: none; border-top: 1px solid var(--border); }
+    .stage-frame img { max-width: 92vw; max-height: 50vh; }
+    .nav-sep { display: none; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      transition-duration: 0.01ms !important;
+      animation-duration: 0.01ms !important;
+    }
+  }
+</style>
+</head>
+<body>
+
+<div class="drag-overlay" id="dragOverlay">
+  <div class="drag-overlay-title" data-i18n="dropTitle">松开鼠标以载入一个或多个 Parquet 文件</div>
+  <div class="drag-overlay-sub" data-i18n="dropSub">支持多文件同时拖入并自动保留内容指纹隔离</div>
+</div>
+
+<header>
+  <div class="brand" id="homeBtn" title="MorphoView">
+    <div class="brand-mark" aria-hidden="true">
+      <svg class="ico" viewBox="0 0 24 24" style="width:16px;height:16px;stroke-width:2.2;">
+        <circle cx="12" cy="12" r="7" />
+        <circle cx="12" cy="12" r="2.4" fill="currentColor" stroke="none" />
+        <line x1="12" y1="2" x2="12" y2="5" />
+        <line x1="12" y1="19" x2="12" y2="22" />
+        <line x1="2" y1="12" x2="5" y2="12" />
+        <line x1="19" y1="12" x2="22" y2="12" />
+      </svg>
+    </div>
+    <span class="brand-name">MorphoView</span>
+  </div>
+
+  <div class="nav-sep"></div>
+
+  <select id="dsSelect" style="flex: 0 1 255px; min-width: 150px; max-width: 275px; display:none;"></select>
+
+  <div class="seg" id="maskSeg" style="display:none;">
+    <button data-mode="off" data-i18n="modeRaw">原图</button>
+    <button data-mode="contour" class="active" data-i18n="modeContour">核轮廓</button>
+    <button data-mode="fill" data-i18n="modeFill">半透明填充</button>
+  </div>
+
+  <div class="slider-group" id="opacityCtrl" style="display:none;">
+    <span data-i18n="opacity">透明度</span>
+    <input type="range" id="opacityRange" min="0" max="100" value="85" style="width:58px;" />
+    <span class="slider-val" id="opacityVal">85%</span>
+  </div>
+
+  <div class="slider-group" id="colsCtrl" style="display:none;">
+    <span data-i18n="cols">列数</span>
+    <input type="range" id="colsRange" min="3" max="8" value="6" style="width:50px;" />
+    <span class="slider-val" id="colsVal">6</span>
+  </div>
+
+  <select id="tissueFilter" style="flex: 0 1 104px; min-width: 86px; max-width: 120px; display:none;"></select>
+
+  <div class="search-wrap" id="searchWrap" style="display:none;">
+    <svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.2" y2="16.2"/></svg>
+    <input type="text" id="searchBox" />
+  </div>
+
+  <div class="spacer"></div>
+
+  <button id="langBtn" class="ghost" title="Switch Language"></button>
+  <button id="themeBtn" class="ghost icon-btn" aria-label="Toggle Theme"></button>
+</header>
+
+<div class="path-bar">
+  <button id="pickFileBtn" class="primary">
+    <svg class="ico" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+    <span data-i18n="pickFile">选择文件</span>
+  </button>
+  <button id="pickFolderBtn">
+    <svg class="ico" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+    <span data-i18n="pickFolder">选择文件夹</span>
+  </button>
+  <select id="histSelect" style="flex: 0 1 132px; min-width: 105px; max-width: 150px;"></select>
+  <div class="path-input-wrap">
+    <input type="text" id="pathInput" />
+    <button id="openPathBtn" data-i18n="openBtn">打开</button>
+  </div>
+  <span class="stats-text" id="statsPill"></span>
+</div>
+
+<main>
+  <div class="welcome" id="welcomePanel">
+    <section class="dropzone" id="dropzone">
+      <div class="drop-emblem" aria-hidden="true">
+        <svg class="ico" viewBox="0 0 24 24">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+          <polyline points="17 8 12 3 7 8" />
+          <line x1="12" y1="3" x2="12" y2="15" />
+        </svg>
+      </div>
+      <h1 data-i18n="welcomeTitle">直接浏览本地病理 Parquet 与核掩膜</h1>
+      <p id="welcomeDesc"></p>
+      <div class="drop-actions">
+        <button id="welcomePickFile" class="primary">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+          <span data-i18n="pickFileMulti">选择 .parquet 文件（支持多选）</span>
+        </button>
+        <button id="welcomePickFolder">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+          <span data-i18n="pickFolderFull">选择数据集文件夹</span>
+        </button>
+      </div>
+      <div class="drop-footnote" id="welcomeFootnote"></div>
+    </section>
+
+    <section class="history-section" id="historyPanel">
+      <div class="history-header">
+        <h2 data-i18n="recentTitle">最近打开的路径</h2>
+        <span class="history-count" id="histCount"></span>
+      </div>
+      <div class="hist-list" id="histList"></div>
+    </section>
+  </div>
+
+  <div class="grid" id="grid" style="display:none;"></div>
+</main>
+
+<div class="pager" id="pager">
+  <button id="prevBtn">
+    <svg class="ico" viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg>
+    <span data-i18n="prevPage">上一页</span>
+  </button>
+  <span class="pager-info" id="pageInfo"></span>
+  <button id="nextBtn">
+    <span data-i18n="nextPage">下一页</span>
+    <svg class="ico" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
+  </button>
+  <div class="nav-sep"></div>
+  <span style="color:var(--muted);" data-i18n="jump">跳转</span>
+  <input type="number" id="jumpInput" min="1" value="1" style="width:68px;" />
+  <div class="seg" id="pageSizeSeg">
+    <button data-ps="24">24</button>
+    <button data-ps="48" class="active">48</button>
+    <button data-ps="96">96</button>
+  </div>
+  <span style="color:var(--muted);" data-i18n="perPage">/ 页</span>
+</div>
+
+<div class="modal" id="modal">
+  <div class="modal-top">
+    <span class="modal-title" id="modalTitle"></span>
+    <div class="nav-sep"></div>
+    <div class="seg" id="modalModeSeg">
+      <button data-mm="off" data-i18n="modePureRaw">纯原图</button>
+      <button data-mm="contour" class="active" data-i18n="modeContour">核轮廓</button>
+      <button data-mm="fill" data-i18n="modeFill">半透明填充</button>
+      <button data-mm="split" data-i18n="modeSplit">并排对比</button>
+    </div>
+    <div class="slider-group">
+      <span data-i18n="opacity">透明度</span>
+      <input type="range" id="modalOpacityRange" min="0" max="100" value="85" style="width:74px;" />
+      <span class="slider-val" id="modalOpacityVal">85%</span>
+    </div>
+    <button id="zoomResetBtn"></button>
+    <button id="modalPrevBtn">
+      <svg class="ico" viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg>
+      <span data-i18n="prevImg">上一张</span>
+    </button>
+    <button id="modalNextBtn">
+      <span data-i18n="nextImg">下一张</span>
+      <svg class="ico" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
+    </button>
+    <div class="spacer"></div>
+    <button id="closeModalBtn" class="ghost">
+      <svg class="ico" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      <span data-i18n="closeEsc">关闭</span>
+    </button>
+  </div>
+  <div class="modal-body">
+    <div class="viewport" id="viewport">
+      <div class="stage-box" id="stageBox"></div>
+    </div>
+    <aside class="side-info">
+      <div>
+        <h3 data-i18n="sampleInfo">样本信息</h3>
+        <div class="kv-list" id="modalMeta"></div>
+      </div>
+      <div class="kbd-box" id="kbdHint"></div>
+    </aside>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const ICON_SUN = '<svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="4"/><line x1="12" y1="20" x2="12" y2="22"/><line x1="4.93" y1="4.93" x2="6.34" y2="6.34"/><line x1="17.66" y1="17.66" x2="19.07" y2="19.07"/><line x1="2" y1="12" x2="4" y2="12"/><line x1="20" y1="12" x2="22" y2="12"/><line x1="4.93" y1="19.07" x2="6.34" y2="17.66"/><line x1="17.66" y1="6.34" x2="19.07" y2="4.93"/></svg>';
+const ICON_MOON = '<svg class="ico" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+const ICON_FILE = '<svg class="ico" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>';
+const ICON_FOLDER = '<svg class="ico" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>';
+const ICON_CLOSE = '<svg class="ico" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+
+const I18N = {
+  zh: {
+    dropTitle: '松开鼠标以载入一个或多个 Parquet 文件',
+    dropSub: '支持多文件同时拖入并自动按内容指纹隔离缓存',
+    modeRaw: '原图', modeContour: '核轮廓', modeFill: '半透明填充', modePureRaw: '纯原图', modeSplit: '并排对比',
+    opacity: '透明度', cols: '列数',
+    pickFile: '选择文件', pickFolder: '选择文件夹', openBtn: '打开',
+    pickFileMulti: '选择 .parquet 文件（支持多选）', pickFolderFull: '选择数据集文件夹',
+    pathPlaceholder: '粘贴本地 .parquet 文件或目录路径，按回车零拷贝打开...',
+    searchPlaceholder: '筛选行号 / ID / 患者...',
+    welcomeTitle: '直接浏览本地病理 Parquet 与核掩膜',
+    welcomeDesc: '完全离线运行，不解压碎图也不启动数据库。按需读取 Parquet 行组并在内存并行渲染细胞核实例轮廓与半透明填充。',
+    welcomeFootnote: '也可直接将一个或多个 <code>.parquet</code> 文件拖进当前窗口，或拖到 <code>morphoview.exe</code> 图标上打开。',
+    recentTitle: '最近打开的路径',
+    histEmpty: '暂无历史记录。选择本地文件或文件夹打开后，路径会自动保留在此以便下次一键直达。',
+    histDropdown: (n) => `历史记录 (${n})`,
+    histCount: (n) => `${n} 条记录`,
+    histMeta: (nf, nr) => `${nf} 文件 · ${nr.toLocaleString()} 张`,
+    removeHist: '从历史移除',
+    allTissue: '全部组织', tissuePrefix: '组织 #',
+    readyNoHist: '就绪，等待选择文件',
+    readyWithHist: (n) => `就绪 · ${n} 条历史记录`,
+    indexing: '正在索引 Parquet 元数据...',
+    waitingDialog: '等待系统选择对话框...',
+    cancelled: '已取消选择',
+    openFail: '打开失败',
+    loadingDrop: (i, tot, name) => `正在载入 (${i}/${tot}) ${name}...`,
+    loadedToast: (n) => n > 1 ? `已同时载入 ${n} 个 Parquet 数据集，可在左上角下拉框切换` : '数据集已就绪',
+    statsBar: (f, tot, rg, mb, dt, nds) => (nds > 1 ? `<strong>${nds} 个文件</strong> · ` : '') + `<strong>${f.toLocaleString()}</strong> / ${tot.toLocaleString()} 张 · ${rg} 行组 · ${mb} MB · ${dt} ms`,
+    dsOpt: (prefix, name, rows, mb) => `${prefix}${name} (${rows.toLocaleString()} 张 · ${mb} MB)`,
+    pageInfo: (p, m) => `第 ${p} / ${m} 页`,
+    perPage: '张 / 页',
+    prevPage: '上一页', nextPage: '下一页', jump: '跳转',
+    prevImg: '上一张', nextImg: '下一张', closeEsc: '关闭',
+    zoomReset: (z) => `${z}%`,
+    sampleInfo: '样本信息',
+    nucUnit: (n) => `${n} 核`,
+    nucCountFull: (n) => `${n} 颗`,
+    counting: '统计中...',
+    langSwitch: 'EN',
+    themeTitleDark: '切换浅色外观', themeTitleLight: '切换深色外观',
+    metaLabels: ['行索引', '所属文件', '图像尺寸', '标注格式', '细胞核数量', '组织编号', '患者编号', '样本 ID', '数据划分'],
+    kbdRows: [
+      ['滚轮 / 拖拽', '缩放与平移'],
+      ['双击画面', '100% / 250% 切换'],
+      ['Space', '瞬时开关核标注'],
+      ['1 / 2 / 3 / 4', '切换标注视图'],
+      ['← / →', '上一张 / 下一张'],
+      ['Esc', '关闭放大检查窗'],
+    ],
+    dropWarn: '未检测到 .parquet 文件；如需打开整个目录，请点击「选择文件夹」。',
+  },
+  en: {
+    dropTitle: 'Release to open one or more Parquet files',
+    dropSub: 'Multi-file drops are isolated automatically by content fingerprint',
+    modeRaw: 'Raw', modeContour: 'Contour', modeFill: 'Fill', modePureRaw: 'Raw', modeSplit: 'Split',
+    opacity: 'Opacity', cols: 'Columns',
+    pickFile: 'Pick Files', pickFolder: 'Pick Folder', openBtn: 'Open',
+    pickFileMulti: 'Select .parquet files (multi-select)', pickFolderFull: 'Select dataset folder',
+    pathPlaceholder: 'Paste a local .parquet file or directory path and press Enter...',
+    searchPlaceholder: 'Filter row / ID / patient...',
+    welcomeTitle: 'Inspect local pathology Parquet & nuclear masks',
+    welcomeDesc: 'Runs completely offline with zero disk extraction and zero database overhead. Streams Parquet row groups on demand and renders nuclear contours in memory.',
+    welcomeFootnote: 'Drag one or more <code>.parquet</code> files into this window, or drop them onto <code>morphoview.exe</code> directly.',
+    recentTitle: 'Recently opened paths',
+    histEmpty: 'No history yet. Opened local files and folders are saved automatically here for one-click access.',
+    histDropdown: (n) => `Recent (${n})`,
+    histCount: (n) => `${n} saved`,
+    histMeta: (nf, nr) => `${nf} file(s) · ${nr.toLocaleString()} imgs`,
+    removeHist: 'Remove from history',
+    allTissue: 'All tissues', tissuePrefix: 'Tissue #',
+    readyNoHist: 'Ready for local files',
+    readyWithHist: (n) => `Ready · ${n} recent paths`,
+    indexing: 'Indexing Parquet metadata...',
+    waitingDialog: 'Waiting for system dialog...',
+    cancelled: 'Selection cancelled',
+    openFail: 'Failed to open',
+    loadingDrop: (i, tot, name) => `Loading (${i}/${tot}) ${name}...`,
+    loadedToast: (n) => n > 1 ? `Loaded ${n} Parquet datasets. Switch files from the top-left menu.` : 'Dataset ready',
+    statsBar: (f, tot, rg, mb, dt, nds) => (nds > 1 ? `<strong>${nds} files</strong> · ` : '') + `<strong>${f.toLocaleString()}</strong> / ${tot.toLocaleString()} imgs · ${rg} RGs · ${mb} MB · ${dt} ms`,
+    dsOpt: (prefix, name, rows, mb) => `${prefix}${name} (${rows.toLocaleString()} imgs · ${mb} MB)`,
+    pageInfo: (p, m) => `Page ${p} / ${m}`,
+    perPage: '/ page',
+    prevPage: 'Prev', nextPage: 'Next', jump: 'Go to',
+    prevImg: 'Prev', nextImg: 'Next', closeEsc: 'Close',
+    zoomReset: (z) => `${z}%`,
+    sampleInfo: 'Sample Details',
+    nucUnit: (n) => `${n} nuc`,
+    nucCountFull: (n) => `${n}`,
+    counting: 'Counting...',
+    langSwitch: '中文',
+    themeTitleDark: 'Switch to light theme', themeTitleLight: 'Switch to dark theme',
+    metaLabels: ['Row index', 'File', 'Dimensions', 'Mask schema', 'Nuclei count', 'Tissue ID', 'Patient', 'Sample ID', 'Split'],
+    kbdRows: [
+      ['Wheel / Drag', 'Zoom & pan'],
+      ['Double click', 'Toggle 100% / 250%'],
+      ['Space', 'Flash mask overlay'],
+      ['1 / 2 / 3 / 4', 'Switch mask mode'],
+      ['← / →', 'Prev / next sample'],
+      ['Esc', 'Close inspector'],
+    ],
+    dropWarn: 'No .parquet files found. Use Pick Folder to open a directory.',
+  },
+};
+
+const state = {
+  lang: localStorage.getItem('morphoview_lang') || 'zh',
+  theme: localStorage.getItem('morphoview_theme') || 'dark',
+  datasets: [],
+  history: [],
+  curDs: null,
+  page: 1,
+  pageSize: 48,
+  totalFiltered: 0,
+  items: [],
+  maskMode: 'contour',
+  modalMode: 'contour',
+  lastActiveModalMask: 'contour',
+  modalIdx: -1,
+  zoom: 1, panX: 0, panY: 0,
+  dragging: false, dragStartX: 0, dragStartY: 0,
+  lastDt: 0,
+};
+
+const $ = (id) => document.getElementById(id);
+const T = () => I18N[state.lang] || I18N.zh;
+
+let toastTimer = null;
+function showToast(msg, isError = false) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.classList.toggle('error', isError);
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
+}
+
+function applyTheme() {
+  document.documentElement.setAttribute('data-theme', state.theme);
+  const t = T();
+  const isLight = state.theme === 'light';
+  $('themeBtn').innerHTML = isLight ? ICON_MOON : ICON_SUN;
+  $('themeBtn').title = isLight ? t.themeTitleLight : t.themeTitleDark;
+}
+
+function applyI18n() {
+  const t = T();
+  document.documentElement.lang = state.lang === 'en' ? 'en' : 'zh-CN';
+  document.querySelectorAll('[data-i18n]').forEach((el) => {
+    const key = el.getAttribute('data-i18n');
+    if (typeof t[key] === 'string') el.textContent = t[key];
+  });
+  $('welcomeDesc').textContent = t.welcomeDesc;
+  $('welcomeFootnote').innerHTML = t.welcomeFootnote;
+  $('pathInput').placeholder = t.pathPlaceholder;
+  $('searchBox').placeholder = t.searchPlaceholder;
+  $('langBtn').textContent = t.langSwitch;
+  $('zoomResetBtn').textContent = t.zoomReset(Math.round(state.zoom * 100));
+  $('kbdHint').innerHTML = t.kbdRows.map(([k, v]) => `<div class="kbd-row"><kbd>${k}</kbd><span>${v}</span></div>`).join('');
+  applyTheme();
+  renderDatasetSelect();
+  renderHistory();
+  if (state.curDs && $('grid').style.display !== 'none') {
+    rebuildTissueSelect();
+    renderGrid();
+    const maxPage = Math.max(1, Math.ceil(state.totalFiltered / state.pageSize));
+    $('pageInfo').textContent = t.pageInfo(state.page, maxPage);
+    $('statsPill').innerHTML = t.statsBar(state.totalFiltered, state.curDs.num_rows, state.curDs.num_row_groups, state.curDs.file_size_mb, state.lastDt, state.datasets.length);
+  } else {
+    $('statsPill').textContent = state.history.length > 0 ? t.readyWithHist(state.history.length) : t.readyNoHist;
+  }
+  if ($('modal').classList.contains('open')) renderModal();
+}
+
+function setGalleryChromeVisible(vis) {
+  $('welcomePanel').style.display = vis ? 'none' : 'flex';
+  $('grid').style.display = vis ? 'grid' : 'none';
+  $('pager').classList.toggle('show', vis);
+  $('dsSelect').style.display = vis ? 'inline-block' : 'none';
+  $('maskSeg').style.display = vis ? 'inline-flex' : 'none';
+  $('opacityCtrl').style.display = vis ? 'inline-flex' : 'none';
+  $('colsCtrl').style.display = vis ? 'inline-flex' : 'none';
+  $('tissueFilter').style.display = vis ? 'inline-block' : 'none';
+  $('searchWrap').style.display = vis ? 'inline-flex' : 'none';
+}
+
+function showHome() {
+  const t = T();
+  setGalleryChromeVisible(false);
+  $('statsPill').textContent = state.history.length > 0 ? t.readyWithHist(state.history.length) : t.readyNoHist;
+}
+
+function showGallery() {
+  setGalleryChromeVisible(true);
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function renderDatasetSelect() {
+  const t = T();
+  const sel = $('dsSelect');
+  const prevVal = state.curDs ? state.curDs.id : sel.value;
+  sel.innerHTML = '';
+  state.datasets.forEach((d) => {
+    const opt = document.createElement('option');
+    opt.value = d.id;
+    opt.textContent = t.dsOpt(d.folder ? d.folder + '/' : '', d.name, d.num_rows, d.file_size_mb);
+    sel.appendChild(opt);
+  });
+  if (prevVal && state.datasets.some(d => d.id === prevVal)) sel.value = prevVal;
+}
+
+function rebuildTissueSelect() {
+  const t = T();
+  const tf = $('tissueFilter');
+  const prev = tf.value;
+  const tissues = state.curDs?.tissues || [];
+  tf.style.display = (tissues.length > 0 && $('grid').style.display !== 'none') ? 'inline-block' : 'none';
+  tf.innerHTML = `<option value="">${t.allTissue}</option>`;
+  tissues.forEach((tv) => {
+    const o = document.createElement('option');
+    o.value = String(tv);
+    o.textContent = `${t.tissuePrefix}${tv}`;
+    tf.appendChild(o);
+  });
+  tf.value = prev;
+}
+
+function renderHistory() {
+  const t = T();
+  const list = $('histList');
+  const sel = $('histSelect');
+  $('histCount').textContent = t.histCount(state.history.length);
+  sel.innerHTML = `<option value="">${t.histDropdown(state.history.length)}</option>`;
+  state.history.forEach((h) => {
+    const o = document.createElement('option');
+    o.value = h.path;
+    o.textContent = `${h.label} (${h.total_rows.toLocaleString()})`;
+    sel.appendChild(o);
+  });
+  sel.style.display = state.history.length > 0 ? 'inline-block' : 'none';
+
+  if (state.history.length === 0) {
+    list.innerHTML = `<div class="hist-empty">${t.histEmpty}</div>`;
+    return;
+  }
+  list.innerHTML = '';
+  state.history.forEach((h) => {
+    const row = document.createElement('div');
+    row.className = 'hist-item';
+
+    const ico = document.createElement('div');
+    ico.className = 'hist-ico';
+    ico.innerHTML = h.path.toLowerCase().endsWith('.parquet') ? ICON_FILE : ICON_FOLDER;
+
+    const main = document.createElement('div');
+    main.className = 'hist-main';
+    main.innerHTML = `<div class="hist-title">${escapeHtml(h.label)}</div><div class="hist-path" title="${escapeHtml(h.path)}">${escapeHtml(h.path)}</div>`;
+
+    const meta = document.createElement('span');
+    meta.className = 'hist-meta';
+    meta.textContent = t.histMeta(h.n_files, h.total_rows);
+
+    const del = document.createElement('button');
+    del.className = 'hist-del';
+    del.innerHTML = ICON_CLOSE;
+    del.title = t.removeHist;
+    del.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      await fetch('/api/history', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: h.path }),
+      });
+      await fetchDatasets(false);
+    });
+
+    row.addEventListener('click', () => openPaths([h.path]));
+    row.appendChild(ico);
+    row.appendChild(main);
+    row.appendChild(meta);
+    row.appendChild(del);
+    list.appendChild(row);
+  });
+}
+
+async function fetchDatasets(autoEnterGallery = true, notifyCount = false) {
+  const res = await fetch('/api/datasets');
+  const data = await res.json();
+  state.datasets = data.datasets || [];
+  state.history = data.history || [];
+  $('pathInput').value = data.root_path || '';
+  renderHistory();
+  renderDatasetSelect();
+
+  if (autoEnterGallery && state.datasets.length > 0) {
+    showGallery();
+    selectDataset(state.datasets[0].id);
+    if (notifyCount) showToast(T().loadedToast(state.datasets.length));
+  } else if (state.datasets.length === 0) {
+    state.curDs = null;
+    showHome();
+  }
+}
+
+function selectDataset(dsId) {
+  const ds = state.datasets.find((d) => d.id === dsId);
+  if (!ds) return;
+  state.curDs = ds;
+  state.page = 1;
+  $('dsSelect').value = ds.id;
+  $('tissueFilter').value = '';
+  rebuildTissueSelect();
+  loadPage();
+}
+
+async function loadPage() {
+  if (!state.curDs) return;
+  const t = T();
+  const q = encodeURIComponent($('searchBox').value.trim());
+  const tis = encodeURIComponent($('tissueFilter').value);
+  const url = `/api/rows?ds=${encodeURIComponent(state.curDs.id)}&page=${state.page}&page_size=${state.pageSize}&q=${q}&tissue=${tis}`;
+  const t0 = performance.now();
+  const res = await fetch(url);
+  const data = await res.json();
+  state.lastDt = Math.max(1, Math.round(performance.now() - t0));
+
+  state.items = data.items || [];
+  state.totalFiltered = data.total || 0;
+  const maxPage = Math.max(1, Math.ceil(state.totalFiltered / state.pageSize));
+  if (state.page > maxPage) state.page = maxPage;
+
+  $('statsPill').innerHTML = t.statsBar(state.totalFiltered, state.curDs.num_rows, state.curDs.num_row_groups, state.curDs.file_size_mb, state.lastDt, state.datasets.length);
+  $('pageInfo').textContent = t.pageInfo(state.page, maxPage);
+  $('jumpInput').value = state.page;
+  $('jumpInput').max = maxPage;
+  $('prevBtn').disabled = state.page <= 1;
+  $('nextBtn').disabled = state.page >= maxPage;
+  renderGrid();
+}
+
+function maskUrl(dsId, row, mode) { return `/api/mask/${encodeURIComponent(dsId)}/${row}?mode=${mode}`; }
+function imageUrl(dsId, row) { return `/api/image/${encodeURIComponent(dsId)}/${row}`; }
+
+function renderGrid() {
+  const t = T();
+  const g = $('grid');
+  g.innerHTML = '';
+  const hasMask = state.curDs && state.curDs.mask_kind !== 'None';
+  state.items.forEach((item, idx) => {
+    const card = document.createElement('div');
+    card.className = 'card';
+    const wrap = document.createElement('div');
+    wrap.className = 'thumb-wrap';
+
+    const img = document.createElement('img');
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    img.src = imageUrl(state.curDs.id, item.row);
+    wrap.appendChild(img);
+
+    if (hasMask && state.maskMode !== 'off') {
+      const mImg = document.createElement('img');
+      mImg.className = 'mask-layer';
+      mImg.loading = 'lazy';
+      mImg.decoding = 'async';
+      mImg.src = maskUrl(state.curDs.id, item.row, state.maskMode);
+      wrap.appendChild(mImg);
+    }
+
+    const meta = document.createElement('div');
+    meta.className = 'card-meta';
+    const left = document.createElement('span');
+    left.className = 'row-id';
+    left.textContent = `#${item.row}` + (item.tissue !== null ? ` · T${item.tissue}` : '');
+    const right = document.createElement('span');
+    if (item.n_nuclei !== null && item.n_nuclei !== undefined) {
+      right.className = 'nuc-tag';
+      right.textContent = t.nucUnit(item.n_nuclei);
+    } else if (item.patient) {
+      right.textContent = item.patient.slice(0, 14);
+    } else if (item.id) {
+      right.textContent = item.id.slice(0, 14);
+    }
+    meta.appendChild(left);
+    meta.appendChild(right);
+
+    card.appendChild(wrap);
+    card.appendChild(meta);
+    card.addEventListener('click', () => openModal(idx));
+    g.appendChild(card);
+  });
+}
+
+function setModalMode(mode) {
+  state.modalMode = mode;
+  if (mode === 'contour' || mode === 'fill') {
+    state.lastActiveModalMask = mode;
+  }
+  document.querySelectorAll('#modalModeSeg button').forEach((b) => {
+    b.classList.toggle('active', b.dataset.mm === mode);
+  });
+  renderModal();
+}
+
+function openModal(idx) {
+  if (idx < 0 || idx >= state.items.length) return;
+  state.modalIdx = idx;
+  state.zoom = 1; state.panX = 0; state.panY = 0;
+  document.querySelectorAll('#modalModeSeg button').forEach((b) => {
+    b.classList.toggle('active', b.dataset.mm === state.modalMode);
+  });
+  $('modal').classList.add('open');
+  renderModal();
+}
+
+function renderModal() {
+  const item = state.items[state.modalIdx];
+  if (!item || !state.curDs) return;
+  const ds = state.curDs;
+  const hasMask = ds.mask_kind !== 'None';
+  $('modalTitle').textContent = `${ds.name}  #${item.row}`;
+
+  const box = $('stageBox');
+  box.innerHTML = '';
+  const mm = state.modalMode;
+
+  if (mm === 'split' && hasMask) {
+    const f1 = document.createElement('div');
+    f1.className = 'stage-frame';
+    const i1 = document.createElement('img');
+    i1.src = imageUrl(ds.id, item.row);
+    f1.appendChild(i1);
+
+    const f2 = document.createElement('div');
+    f2.className = 'stage-frame';
+    const i2 = document.createElement('img');
+    i2.src = imageUrl(ds.id, item.row);
+    const m2 = document.createElement('img');
+    m2.className = 'mask-layer';
+    m2.src = maskUrl(ds.id, item.row, state.lastActiveModalMask || 'contour');
+    f2.appendChild(i2);
+    f2.appendChild(m2);
+    box.appendChild(f1);
+    box.appendChild(f2);
+  } else {
+    const f = document.createElement('div');
+    f.className = 'stage-frame';
+    const img = document.createElement('img');
+    img.src = imageUrl(ds.id, item.row);
+    f.appendChild(img);
+    if (hasMask && mm !== 'off') {
+      const m = document.createElement('img');
+      m.className = 'mask-layer';
+      m.src = maskUrl(ds.id, item.row, mm);
+      f.appendChild(m);
+    }
+    box.appendChild(f);
+  }
+  applyTransform();
+
+  renderModalMeta(item, ds, null);
+  if (hasMask) {
+    fetch(`/api/mask_meta/${encodeURIComponent(ds.id)}/${item.row}`).then(r => r.json()).then((d) => {
+      if (d && typeof d.n_nuclei === 'number') {
+        item.n_nuclei = d.n_nuclei;
+        if (state.modalIdx >= 0 && state.items[state.modalIdx]?.row === item.row) {
+          renderModalMeta(item, ds, d);
+        }
+      }
+    }).catch(() => {});
+  }
+}
+
+function renderModalMeta(item, ds, extra) {
+  const t = T();
+  const L = t.metaLabels;
+  const vals = [
+    `#${item.row}`,
+    ds.name,
+    extra && extra.width ? `${extra.width} × ${extra.height} px` : '-',
+    ds.mask_kind,
+    item.n_nuclei !== null && item.n_nuclei !== undefined ? t.nucCountFull(item.n_nuclei) : t.counting,
+    item.tissue ?? '-',
+    item.patient ?? '-',
+    item.id ?? '-',
+    item.source_split ?? '-',
+  ];
+  $('modalMeta').innerHTML = L.map((k, i) => `<div class="kv"><span>${k}</span><span>${escapeHtml(vals[i])}</span></div>`).join('');
+}
+
+function applyTransform() {
+  const box = $('stageBox');
+  box.style.transform = `translate(${state.panX}px, ${state.panY}px) scale(${state.zoom})`;
+  box.classList.toggle('pixelated', state.zoom >= 3);
+  $('zoomResetBtn').textContent = T().zoomReset(Math.round(state.zoom * 100));
+}
+
+function syncOpacity(val) {
+  const pct = Math.max(0, Math.min(100, parseInt(val, 10) || 0));
+  document.documentElement.style.setProperty('--mask-opacity', (pct / 100).toFixed(2));
+  $('opacityRange').value = pct;
+  $('opacityVal').textContent = `${pct}%`;
+  $('modalOpacityRange').value = pct;
+  $('modalOpacityVal').textContent = `${pct}%`;
+}
+
+async function openPaths(paths, append = false) {
+  const clean = (paths || [])
+    .flatMap(s => String(s || '').split(/[;\r\n]+/))
+    .map(s => s.trim())
+    .filter(Boolean);
+  if (clean.length === 0) return;
+  $('statsPill').textContent = T().indexing;
+  const res = await fetch('/api/open', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ paths: clean, append }),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    showToast(data.error || T().openFail, true);
+    $('statsPill').textContent = T().openFail;
+    return;
+  }
+  await fetchDatasets(true, true);
+}
+
+async function pickNative(kind) {
+  $('statsPill').textContent = T().waitingDialog;
+  try {
+    const res = await fetch(`/api/pick?kind=${kind}`);
+    const data = await res.json();
+    if (data.paths && data.paths.length > 0) {
+      await openPaths(data.paths, false);
+    } else if (state.curDs && $('grid').style.display !== 'none') {
+      $('statsPill').innerHTML = T().statsBar(state.totalFiltered, state.curDs.num_rows, state.curDs.num_row_groups, state.curDs.file_size_mb, state.lastDt, state.datasets.length);
+    } else {
+      $('statsPill').textContent = T().cancelled;
+    }
+  } catch (e) {
+    showToast(`${T().openFail}: ${e}`, true);
+  }
+}
+
+async function handleDroppedFiles(fileList) {
+  const pqFiles = Array.from(fileList || []).filter(f => f.name.toLowerCase().endsWith('.parquet'));
+  if (pqFiles.length === 0) {
+    showToast(T().dropWarn, true);
+    return;
+  }
+  for (let i = 0; i < pqFiles.length; i++) {
+    const f = pqFiles[i];
+    $('statsPill').textContent = T().loadingDrop(i + 1, pqFiles.length, f.name);
+    const append = i > 0 ? 'true' : 'false';
+    const res = await fetch(`/api/upload_drop?append=${append}`, {
+      method: 'POST',
+      headers: { 'X-File-Name': encodeURIComponent(f.name) },
+      body: f,
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      showToast(`${f.name}: ${data.error || T().openFail}`, true);
+      return;
+    }
+  }
+  await fetchDatasets(true, true);
+}
+
+// Global multi-file drag-and-drop
+let dragCounter = 0;
+window.addEventListener('dragenter', (e) => {
+  e.preventDefault();
+  dragCounter++;
+  $('dragOverlay').classList.add('show');
+  $('dropzone')?.classList.add('dragover');
+});
+window.addEventListener('dragover', (e) => { e.preventDefault(); });
+window.addEventListener('dragleave', (e) => {
+  e.preventDefault();
+  dragCounter = Math.max(0, dragCounter - 1);
+  if (dragCounter === 0) {
+    $('dragOverlay').classList.remove('show');
+    $('dropzone')?.classList.remove('dragover');
+  }
+});
+window.addEventListener('drop', (e) => {
+  e.preventDefault();
+  dragCounter = 0;
+  $('dragOverlay').classList.remove('show');
+  $('dropzone')?.classList.remove('dragover');
+  if (e.dataTransfer?.files?.length) handleDroppedFiles(e.dataTransfer.files);
+});
+
+// UI bindings
+$('homeBtn').addEventListener('click', showHome);
+$('pickFileBtn').addEventListener('click', () => pickNative('file'));
+$('pickFolderBtn').addEventListener('click', () => pickNative('folder'));
+$('welcomePickFile').addEventListener('click', () => pickNative('file'));
+$('welcomePickFolder').addEventListener('click', () => pickNative('folder'));
+$('openPathBtn').addEventListener('click', () => openPaths([$('pathInput').value]));
+$('pathInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') openPaths([$('pathInput').value]); });
+$('histSelect').addEventListener('change', (e) => { if (e.target.value) { openPaths([e.target.value]); e.target.value = ''; } });
+$('dsSelect').addEventListener('change', (e) => selectDataset(e.target.value));
+$('tissueFilter').addEventListener('change', () => { state.page = 1; loadPage(); });
+
+let searchTimer = null;
+$('searchBox').addEventListener('input', () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => { state.page = 1; loadPage(); }, 180);
+});
+$('pageSizeSeg').addEventListener('click', (e) => {
+  const btn = e.target.closest('button');
+  if (!btn) return;
+  state.pageSize = parseInt(btn.dataset.ps, 10);
+  document.querySelectorAll('#pageSizeSeg button').forEach(b => b.classList.toggle('active', b === btn));
+  state.page = 1;
+  loadPage();
+});
+$('prevBtn').addEventListener('click', () => { if (state.page > 1) { state.page--; loadPage(); } });
+$('nextBtn').addEventListener('click', () => { state.page++; loadPage(); });
+$('jumpInput').addEventListener('change', (e) => { const p = parseInt(e.target.value, 10); if (p >= 1) { state.page = p; loadPage(); } });
+
+$('maskSeg').addEventListener('click', (e) => {
+  const btn = e.target.closest('button');
+  if (!btn) return;
+  state.maskMode = btn.dataset.mode;
+  state.modalMode = state.maskMode;
+  if (state.maskMode === 'contour' || state.maskMode === 'fill') {
+    state.lastActiveModalMask = state.maskMode;
+  }
+  document.querySelectorAll('#maskSeg button').forEach(b => b.classList.toggle('active', b === btn));
+  document.querySelectorAll('#modalModeSeg button').forEach(b => b.classList.toggle('active', b.dataset.mm === state.modalMode));
+  renderGrid();
+});
+
+$('modalModeSeg').addEventListener('click', (e) => {
+  const btn = e.target.closest('button');
+  if (!btn) return;
+  setModalMode(btn.dataset.mm);
+});
+
+$('opacityRange').addEventListener('input', (e) => syncOpacity(e.target.value));
+$('modalOpacityRange').addEventListener('input', (e) => syncOpacity(e.target.value));
+$('colsRange').addEventListener('input', (e) => {
+  $('colsVal').textContent = e.target.value;
+  document.documentElement.style.setProperty('--cols', e.target.value);
+});
+
+$('langBtn').addEventListener('click', () => {
+  state.lang = state.lang === 'zh' ? 'en' : 'zh';
+  localStorage.setItem('morphoview_lang', state.lang);
+  applyI18n();
+});
+
+$('themeBtn').addEventListener('click', () => {
+  state.theme = state.theme === 'dark' ? 'light' : 'dark';
+  localStorage.setItem('morphoview_theme', state.theme);
+  applyTheme();
+});
+
+$('closeModalBtn').addEventListener('click', () => { $('modal').classList.remove('open'); state.modalIdx = -1; });
+$('modalPrevBtn').addEventListener('click', () => { if (state.modalIdx > 0) openModal(state.modalIdx - 1); });
+$('modalNextBtn').addEventListener('click', () => { if (state.modalIdx < state.items.length - 1) openModal(state.modalIdx + 1); });
+$('zoomResetBtn').addEventListener('click', () => { state.zoom = 1; state.panX = 0; state.panY = 0; applyTransform(); });
+
+$('viewport').addEventListener('wheel', (e) => {
+  e.preventDefault();
+  const factor = e.deltaY < 0 ? 1.18 : 0.85;
+  state.zoom = Math.min(12, Math.max(0.3, state.zoom * factor));
+  applyTransform();
+}, { passive: false });
+
+$('viewport').addEventListener('dblclick', () => {
+  if (Math.abs(state.zoom - 1) < 0.08) {
+    state.zoom = 2.5;
+  } else {
+    state.zoom = 1; state.panX = 0; state.panY = 0;
+  }
+  applyTransform();
+});
+
+$('viewport').addEventListener('mousedown', (e) => {
+  state.dragging = true;
+  state.dragStartX = e.clientX - state.panX;
+  state.dragStartY = e.clientY - state.panY;
+});
+window.addEventListener('mousemove', (e) => {
+  if (!state.dragging) return;
+  state.panX = e.clientX - state.dragStartX;
+  state.panY = e.clientY - state.dragStartY;
+  applyTransform();
+});
+window.addEventListener('mouseup', () => { state.dragging = false; });
+
+window.addEventListener('keydown', (e) => {
+  if (document.activeElement && ['INPUT', 'SELECT'].includes(document.activeElement.tagName)) return;
+  if ($('modal').classList.contains('open')) {
+    if (e.key === 'Escape') { $('modal').classList.remove('open'); state.modalIdx = -1; }
+    else if (e.key === 'ArrowLeft' && state.modalIdx > 0) openModal(state.modalIdx - 1);
+    else if (e.key === 'ArrowRight' && state.modalIdx < state.items.length - 1) openModal(state.modalIdx + 1);
+    else if (e.key === '1') setModalMode('off');
+    else if (e.key === '2') setModalMode('contour');
+    else if (e.key === '3') setModalMode('fill');
+    else if (e.key === '4') setModalMode('split');
+    else if (e.key === ' ') {
+      e.preventDefault();
+      setModalMode(state.modalMode === 'off' ? (state.lastActiveModalMask || 'contour') : 'off');
+    }
+  } else if ($('grid').style.display !== 'none') {
+    if (e.key === 'ArrowLeft' && state.page > 1) { state.page--; loadPage(); }
+    else if (e.key === 'ArrowRight') { state.page++; loadPage(); }
+  }
+});
+
+syncOpacity(85);
+applyI18n();
+fetchDatasets(true);
+</script>
+</body>
+</html>
